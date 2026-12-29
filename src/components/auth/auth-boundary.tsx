@@ -92,6 +92,11 @@ export function AuthBoundary({ children }: PropsWithChildren) {
   }, [isPending, isRefetching, refetch]);
   const key =
     isAuthenticated && session.data?.user.id ? session.data.user.id : null;
+  // A session re-check mid-attempt reports loading. Follow the signed-out
+  // state only once it settles, so the sign-in screen is not remounted.
+  const [signedOut, setSignedOut] = useState(false);
+  if (!isLoading && signedOut === isAuthenticated)
+    setSignedOut(!isAuthenticated);
   const bootstrap = useBootstrap(key, name);
   const ready = !session.error && !isLoading && bootstrap.ready;
   let screen: ReactNode = <Loading />;
@@ -109,7 +114,7 @@ export function AuthBoundary({ children }: PropsWithChildren) {
         </Empty>
       </Page>
     );
-  } else if (!isLoading && !isAuthenticated) {
+  } else if (signedOut) {
     screen = <SignIn onName={setName} />;
   } else if (bootstrap.error) {
     screen = (
