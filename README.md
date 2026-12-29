@@ -21,6 +21,11 @@ App code lives in `src/`; backend functions live in `convex/`.
 The setup command writes `.env.local`. Public app variables are validated in
 `src/env.ts` with T3 Env.
 
+Sign-in currently uses Apple on iOS. The Convex deployment needs
+`BETTER_AUTH_SECRET`, `SITE_URL`, `TALLY_RECOVERY_EPOCH`, and
+`TALLY_RECOVERY_MODE=open`. The app also uses `EXPO_PUBLIC_CONVEX_SITE_URL`.
+These are configured on `silent-whale-905`; keep secrets out of app variables.
+
 ## iOS
 
 Build a development client for your iPhone:
@@ -46,4 +51,5 @@ bun ios
 ```sh
 bun lint
 bunx tsc --noEmit
+bun run test
 ```

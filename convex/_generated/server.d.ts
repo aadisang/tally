@@ -30,6 +30,10 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly BETTER_AUTH_SECRET: string | undefined;
+  readonly SITE_URL: string | undefined;
+  readonly TALLY_RECOVERY_EPOCH: string | undefined;
+  readonly TALLY_RECOVERY_MODE: "open" | "maintenance" | undefined;
 };
 
 /**
