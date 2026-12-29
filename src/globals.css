@@ -1,2 +1,53 @@
 @import "tailwindcss";
 @import "uniwind";
+
+/* Tally's shared tokens. Keep both appearance variants in sync. */
+@theme {
+  --spacing: 4px;
+  --radius-card: 22px;
+  --radius-control: 14px;
+  --radius-mark: 48px;
+  --text-caption: 13px;
+  --text-caption--line-height: 18px;
+  --text-secondary: 15px;
+  --text-secondary--line-height: 22px;
+  --text-body: 17px;
+  --text-body--line-height: 25px;
+  --text-title: 22px;
+  --text-title--line-height: 28px;
+  --text-display: 40px;
+  --text-display--line-height: 46px;
+  --color-brand: #0091ff;
+  --color-icon-background: #111110;
+  --shadow-mark: 0 16px 48px rgba(0, 0, 0, 0.18);
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --color-background: #f5f5f2;
+      --color-surface: #ffffff;
+      --color-foreground: #191919;
+      --color-muted: #65655f;
+      --color-border: #deded8;
+      --color-accent: #006bc7;
+      --color-danger: #bd3027;
+      --color-success: #237843;
+      --color-on-accent: #ffffff;
+      --color-dot: #deded8;
+    }
+    @variant dark {
+      /* Sampled from assets/images/icon.png. Also used by the native splash. */
+      --color-background: #111110;
+      --color-surface: #1c1c1a;
+      --color-foreground: #eeeeec;
+      --color-muted: #a6a6a0;
+      --color-border: #343431;
+      --color-accent: #52b1ff;
+      --color-danger: #ff8278;
+      --color-success: #77d294;
+      --color-on-accent: #111110;
+      --color-dot: #242422;
+    }
+  }
+}

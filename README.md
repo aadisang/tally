@@ -11,7 +11,7 @@ A bill-splitting app built with Expo and Convex.
 
 ```sh
 bun install
-bunx convex deployment select silent-whale-905
+bunx convex dev --once
 bun start
 ```
 
@@ -20,6 +20,14 @@ Expo and Convex run together. `Ctrl+C` stops both.
 App code lives in `src/`; backend functions live in `convex/`.
 The setup command writes `.env.local`. Public app variables are validated in
 `src/env.ts` with T3 Env.
+
+Sign-in uses Apple on iOS. Each Convex deployment needs `BETTER_AUTH_SECRET`;
+a deploy fails while it is missing. New dev and preview deployments get it from
+the project defaults; change it with `bunx convex env set`, and keep secrets
+out of app variables.
+
+GitHub Actions deploys Convex: a pull request gets its own preview deployment,
+and a push to `main` deploys production.
 
 ## iOS
 
