@@ -11,7 +11,7 @@ import { api } from "../../../convex/_generated/api";
 import { authClient } from "../../lib/auth-client";
 import { errorMessage } from "../../lib/errors";
 import { SignIn } from "./sign-in";
-import { Button, Card, Loading, Notice, Page } from "../ui";
+import { Button, Empty, Loading, Notice, Page } from "../ui";
 import { accountSetupTimeout } from "../../config/timing";
 
 const AuthContext = createContext<{ ready: boolean; screen: ReactNode } | null>(
@@ -97,33 +97,37 @@ export function AuthBoundary({ children }: PropsWithChildren) {
   let screen: ReactNode = <Loading />;
   if (session.error) {
     screen = (
-      <Page>
-        <Card>
-          <Notice message="Unable to check your sign-in. Check your connection and try again." />
+      <Page centered>
+        <Empty icon="wifi.slash" title="Can’t Reach Tally">
           <Button
-            title="Try again"
+            title="Try Again"
+            variant="filled"
             onPress={() => {
               void refetch();
             }}
           />
-        </Card>
+        </Empty>
       </Page>
     );
   } else if (!isLoading && !isAuthenticated) {
     screen = <SignIn onName={setName} />;
   } else if (bootstrap.error) {
     screen = (
-      <Page>
-        <Card>
+      <Page centered>
+        <Empty icon="exclamationmark.triangle" title="Something Went Wrong">
           <Notice message={bootstrap.error} />
-          <Button title="Try again" onPress={bootstrap.retry} />
           <Button
-            title="Sign out"
+            title="Try Again"
+            variant="filled"
+            onPress={bootstrap.retry}
+          />
+          <Button
+            title="Sign Out"
             onPress={() => {
               void authClient.signOut();
             }}
           />
-        </Card>
+        </Empty>
       </Page>
     );
   }

@@ -7,7 +7,7 @@ import {
   ThemeProvider,
   type ErrorBoundaryProps,
 } from "expo-router";
-import { Button, Card, Heading, Notice, Page } from "../components/ui";
+import { Button, Empty, Notice, Page, fontFamily } from "../components/ui";
 import { errorMessage } from "../lib/errors";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -25,19 +25,18 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const theme = useNavigationTheme();
   return (
     <ThemeProvider value={theme}>
-      <Page>
-        <Card>
-          <Heading>Unable to open Tally</Heading>
+      <Page centered>
+        <Empty icon="exclamationmark.triangle" title="Unable to Open Tally">
           <Notice message={errorMessage(error)} />
-          <Button title="Try again" onPress={retry} />
+          <Button title="Try Again" variant="filled" onPress={retry} />
           <Button
-            title="Sign in again"
+            title="Sign Out"
             onPress={async () => {
               await authClient.signOut();
               retry();
             }}
           />
-        </Card>
+        </Empty>
       </Page>
     </ThemeProvider>
   );
@@ -60,23 +59,26 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const { ready } = useAppAuth();
+  const { colors } = useNavigationTheme();
   return (
-    <Stack screenOptions={{ headerBackButtonDisplayMode: "minimal" }}>
+    <Stack
+      screenOptions={{
+        title: "",
+        headerBackButtonDisplayMode: "minimal",
+        headerShadowVisible: false,
+        headerTintColor: colors.text,
+        headerTitleStyle: { fontFamily, fontWeight: "600" },
+      }}
+    >
       <Stack.Protected guard={ready}>
-        <Stack.Screen
-          name="index"
-          options={{ title: "Groups", headerLargeTitle: true }}
-        />
+        <Stack.Screen name="index" />
         <Stack.Screen
           name="new-group"
-          options={{ title: "New group", presentation: "modal" }}
+          options={{ title: "New Group", presentation: "modal" }}
         />
-        <Stack.Screen name="ledger/[id]" options={{ title: "Group" }} />
-        <Stack.Screen
-          name="entry/new"
-          options={{ title: "New entry", presentation: "modal" }}
-        />
-        <Stack.Screen name="entry/[id]" options={{ title: "Entry" }} />
+        <Stack.Screen name="ledger/[id]" />
+        <Stack.Screen name="entry/new" options={{ presentation: "modal" }} />
+        <Stack.Screen name="entry/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={!ready}>
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />

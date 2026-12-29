@@ -1,14 +1,23 @@
 import { useMutation } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { router } from "expo-router";
+import { DatePicker, Host, Picker, Text as NativeText } from "@expo/ui/swift-ui";
+import {
+  datePickerStyle,
+  disabled as nativeDisabled,
+  labelsHidden,
+  pickerStyle,
+  tag,
+} from "@expo/ui/swift-ui/modifiers";
 import { useEffect, useState } from "react";
-import { Switch, View } from "react-native";
+import { Switch, TextInput, View } from "react-native";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { fail, select } from "../../lib/haptics";
 import { decimalAmount, localDate, parseAmount } from "../../lib/money";
 import { useSubmit } from "../../lib/use-submit";
-import { Button, Card, Field, Heading, Label, Notice, Page } from "../ui";
-import { space } from "../../config/layout";
+import { Avatar, Button, InputRow, Notice, Page, Row, Section, Text, fontFamily } from "../ui";
+import { amountFontSize, avatarSize, pickerHeight } from "../../config/layout";
 import { maxLength } from "../../config/limits";
 
 type Summary = FunctionReturnType<typeof api.ledgers.summary>;
@@ -103,67 +112,71 @@ export function EntryForm({
   summary,
   kind,
   initial,
+  userId,
 }: {
   summary: Summary;
   kind: "expense" | "payment";
   initial?: Doc<"entries">;
+  userId?: Id<"users">;
 }) {
   // Freeze the draft contract. Reactive updates must not reinterpret an amount or overwrite an edit.
   const [base] = useState(initial);
+  const [people] = useState(summary.participants);
   const [currency] = useState(summary.ledger.currency);
   const [exponent] = useState(summary.ledger.currencyExponent);
+  const expense = base?.payload.type === "expense" ? base.payload : null;
+  const payment = base?.payload.type === "payment" ? base.payload : null;
+  const me =
+    people.find((person) => person.claimedUserId === userId) ?? people[0];
   const [description, setDescription] = useState(
     base?.description ?? (kind === "payment" ? "Payment" : ""),
   );
   const [amount, setAmount] = useState(
-    base
-      ? decimalAmount(base.amountMinor, summary.ledger.currencyExponent)
-      : "",
+    base ? decimalAmount(base.amountMinor, exponent) : "",
   );
   const [date, setDate] = useState(base?.occurredOn ?? localDate());
   const [note, setNote] = useState(base?.note ?? "");
   const [split, setSplit] = useState<"equal" | "exact">(
-    base?.payload.type === "expense" ? base.payload.splitInput.method : "equal",
+    expense?.splitInput.method ?? "equal",
   );
   const [included, setIncluded] = useState<string[]>(
-    base?.payload.type === "expense"
-      ? base.payload.beneficiaries.map((row) => row.participantId)
-      : summary.participants.map((person) => person._id),
+    expense
+      ? expense.beneficiaries.map((row) => row.participantId)
+      : people.map((person) => person._id),
+  );
+  // One payer covers the whole amount; several each enter their part.
+  const [several, setSeveral] = useState((expense?.payers.length ?? 1) > 1);
+  const [payer, setPayer] = useState<string>(
+    expense?.payers[0]?.participantId ?? me._id,
   );
   const [payers, setPayers] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      base?.payload.type === "expense"
-        ? base.payload.payers.map((row) => [
-            row.participantId,
-            decimalAmount(row.amountMinor, summary.ledger.currencyExponent),
-          ])
-        : [],
+      (expense?.payers ?? []).map((row) => [
+        row.participantId,
+        decimalAmount(row.amountMinor, exponent),
+      ]),
     ),
   );
   const [shares, setShares] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      base?.payload.type === "expense"
-        ? base.payload.beneficiaries.map((row) => [
-            row.participantId,
-            decimalAmount(row.amountMinor, summary.ledger.currencyExponent),
-          ])
-        : [],
+      (expense?.beneficiaries ?? []).map((row) => [
+        row.participantId,
+        decimalAmount(row.amountMinor, exponent),
+      ]),
     ),
   );
   const [sender, setSender] = useState<Id<"participants">>(
-    base?.payload.type === "payment"
-      ? base.payload.senderId
-      : summary.participants[0]._id,
+    payment?.senderId ?? me._id,
   );
   const [recipient, setRecipient] = useState<Id<"participants">>(
-    base?.payload.type === "payment"
-      ? base.payload.recipientId
-      : summary.participants[1]._id,
+    payment?.recipientId ??
+      (people.find((person) => person._id !== me._id) ?? me)._id,
   );
   const [error, setError] = useState<string | null>(null);
   const creation = useSubmit(useMutation(api.entries.create));
   const revision = useSubmit(useMutation(api.entries.revise));
   const intent = base ? revision : creation;
+  const locked = intent.busy;
   useEffect(() => {
     if (intent.result) router.back();
   }, [intent.result]);
@@ -180,8 +193,14 @@ export function EntryForm({
         sender,
         recipient,
         summary,
-        payers,
-        included,
+        payers: several ? payers : { [payer]: amount },
+        // An exact split includes whoever has a share entered.
+        included:
+          split === "exact"
+            ? people
+                .map((person) => person._id as string)
+                .filter((id) => Number(shares[id]) > 0)
+            : included,
         shares,
         split,
       });
@@ -194,164 +213,179 @@ export function EntryForm({
         });
       else void creation.submit({ ledgerId: summary.ledger._id, input });
     } catch (failure) {
+      fail();
       setError(failure instanceof Error ? failure.message : "Check the entry.");
     }
   }
+  const [year, month, day] = date.split("-").map(Number);
+  const avatar = (person: (typeof people)[number]) => (
+    <Avatar name={person.displayName} seed={person._id} size={avatarSize.md} />
+  );
+  const choice = (
+    selected: string,
+    choose: (id: Id<"participants">) => void,
+  ) =>
+    people.map((person) => (
+      <Row
+        key={person._id}
+        leading={avatar(person)}
+        title={person.displayName}
+        selected={selected === person._id}
+        disabled={locked}
+        onPress={() => {
+          select();
+          choose(person._id);
+        }}
+      />
+    ));
+  const amounts = (
+    values: Record<string, string>,
+    update: (change: (current: Record<string, string>) => Record<string, string>) => void,
+  ) =>
+    people.map((person) => (
+      <InputRow
+        key={person._id}
+        leading={avatar(person)}
+        label={person.displayName}
+        value={values[person._id] ?? ""}
+        placeholder="0"
+        onChangeText={(value) =>
+          update((current) => ({ ...current, [person._id]: value }))
+        }
+        keyboardType="decimal-pad"
+        editable={!locked}
+      />
+    ));
   return (
     <Page>
       {base && initial?.revision !== base.revision && (
-        <Notice message="This entry changed while you were editing. Your draft has been kept; reopen the entry before saving." />
+        <Notice message="This entry changed while you were editing. Reopen it before saving." />
       )}
-      <Card>
-        <Field
-          label="Description"
-          value={description}
-          onChangeText={setDescription}
-          maxLength={maxLength.description}
-          editable={!intent.busy}
-        />
-        <Field
-          label={`Amount (${currency})`}
+      <View className="items-center gap-1 pt-4 pb-2">
+        <Text className="text-secondary font-medium text-muted">{currency}</Text>
+        <TextInput
+          accessibilityLabel="Amount"
           value={amount}
           onChangeText={setAmount}
+          placeholder="0"
           keyboardType="decimal-pad"
-          editable={!intent.busy}
+          autoFocus={!base}
+          editable={!locked}
+          placeholderTextColorClassName="accent-muted"
+          selectionColorClassName="accent-accent"
+          className="min-w-24 text-center font-bold text-foreground"
+          style={{
+            fontFamily,
+            fontSize: amountFontSize,
+            fontVariant: ["tabular-nums"],
+          }}
         />
-        <Field
-          label="Date (YYYY-MM-DD)"
-          value={date}
-          onChangeText={setDate}
-          keyboardType="numbers-and-punctuation"
-          editable={!intent.busy}
+      </View>
+      <Section>
+        <InputRow
+          value={description}
+          onChangeText={setDescription}
+          placeholder="Description"
+          maxLength={maxLength.description}
+          editable={!locked}
         />
-        <Field
-          label="Note"
+        <Row
+          title="Date"
+          trailing={
+            <Host matchContents>
+              <DatePicker
+                selection={new Date(year, month - 1, day)}
+                displayedComponents={["date"]}
+                onDateChange={(value) => setDate(localDate(value))}
+                modifiers={[
+                  datePickerStyle("compact"),
+                  labelsHidden(),
+                  nativeDisabled(locked),
+                ]}
+              />
+            </Host>
+          }
+        />
+        <InputRow
           value={note}
           onChangeText={setNote}
+          placeholder="Note"
           multiline
           maxLength={maxLength.note}
-          editable={!intent.busy}
+          editable={!locked}
         />
-      </Card>
+      </Section>
       {kind === "expense" ? (
         <>
-          <Card>
-            <Heading>Paid by</Heading>
-            <Label secondary>
-              Enter each contribution. Leave the others at zero.
-            </Label>
-            {summary.participants.map((person) => (
-              <Field
-                key={person._id}
-                label={person.displayName}
-                value={payers[person._id] ?? ""}
-                placeholder="0"
-                onChangeText={(value) =>
-                  setPayers((current) => ({ ...current, [person._id]: value }))
-                }
-                keyboardType="decimal-pad"
-                editable={!intent.busy}
-              />
-            ))}
-          </Card>
-          <Card>
-            <Heading>Split</Heading>
-            <View style={{ flexDirection: "row", gap: space.lg }}>
+          <Section
+            title="Paid by"
+            action={
               <Button
-                title={split === "equal" ? "✓ Equally" : "Equally"}
-                onPress={() => setSplit("equal")}
-                disabled={intent.busy}
+                title={several ? "One Person" : "Several"}
+                disabled={locked}
+                onPress={() => {
+                  select();
+                  setSeveral(!several);
+                }}
               />
-              <Button
-                title={split === "exact" ? "✓ Exact amounts" : "Exact amounts"}
-                onPress={() => setSplit("exact")}
-                disabled={intent.busy}
-              />
-            </View>
-            {summary.participants.map((person) => (
-              <View key={person._id} style={{ gap: space.sm }}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: space.md,
+            }
+          >
+            {several ? amounts(payers, setPayers) : choice(payer, setPayer)}
+          </Section>
+          <Section title="Split">
+            <View className="px-4 py-3">
+              <Host style={{ height: pickerHeight }}>
+                <Picker
+                  selection={split}
+                  onSelectionChange={(value: "equal" | "exact") => {
+                    select();
+                    setSplit(value);
                   }}
+                  modifiers={[
+                    pickerStyle("segmented"),
+                    nativeDisabled(locked),
+                  ]}
                 >
-                  <Label>{person.displayName}</Label>
-                  <Switch
-                    accessibilityLabel={`Include ${person.displayName}`}
-                    disabled={intent.busy}
-                    value={included.includes(person._id)}
-                    onValueChange={(value) =>
-                      setIncluded((current) =>
-                        value
-                          ? [...current, person._id]
-                          : current.filter((id) => id !== person._id),
-                      )
+                  <NativeText modifiers={[tag("equal")]}>Equally</NativeText>
+                  <NativeText modifiers={[tag("exact")]}>By Amount</NativeText>
+                </Picker>
+              </Host>
+            </View>
+            {split === "exact"
+              ? amounts(shares, setShares)
+              : people.map((person) => (
+                  <Row
+                    key={person._id}
+                    leading={avatar(person)}
+                    title={person.displayName}
+                    trailing={
+                      <Switch
+                        accessibilityLabel={`Include ${person.displayName}`}
+                        disabled={locked}
+                        value={included.includes(person._id)}
+                        onValueChange={(value) =>
+                          setIncluded((current) =>
+                            value
+                              ? [...current, person._id]
+                              : current.filter((id) => id !== person._id),
+                          )
+                        }
+                      />
                     }
                   />
-                </View>
-                {split === "exact" && included.includes(person._id) && (
-                  <Field
-                    label={`${person.displayName}'s share`}
-                    value={shares[person._id] ?? ""}
-                    placeholder="0"
-                    onChangeText={(value) =>
-                      setShares((current) => ({
-                        ...current,
-                        [person._id]: value,
-                      }))
-                    }
-                    keyboardType="decimal-pad"
-                    editable={!intent.busy}
-                  />
-                )}
-              </View>
-            ))}
-          </Card>
+                ))}
+          </Section>
         </>
       ) : (
         <>
-          <Card>
-            <Heading>Sent by</Heading>
-            {summary.participants.map((person) => (
-              <Button
-                key={person._id}
-                title={`${sender === person._id ? "✓ " : ""}${person.displayName}`}
-                onPress={() => setSender(person._id)}
-                disabled={intent.busy}
-              />
-            ))}
-          </Card>
-          <Card>
-            <Heading>Received by</Heading>
-            {summary.participants.map((person) => (
-              <Button
-                key={person._id}
-                title={`${recipient === person._id ? "✓ " : ""}${person.displayName}`}
-                onPress={() => setRecipient(person._id)}
-                disabled={intent.busy}
-              />
-            ))}
-            <Label secondary>
-              This records a payment. It does not move money or verify a bank
-              transfer.
-            </Label>
-          </Card>
+          <Section title="From">{choice(sender, setSender)}</Section>
+          <Section title="To">{choice(recipient, setRecipient)}</Section>
         </>
       )}
       <Notice message={error || intent.error} />
       <Button
-        title={
-          intent.busy
-            ? "Saving…"
-            : base
-                ? "Save correction"
-                : kind === "payment"
-                  ? "Record payment"
-                  : "Save expense"
-        }
+        title={intent.busy ? "Saving…" : "Save"}
+        variant="filled"
         onPress={save}
         disabled={intent.busy}
       />
