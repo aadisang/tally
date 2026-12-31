@@ -1,21 +1,24 @@
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { Alert } from "react-native";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { EntryForm } from "../../components/entries/entry-form";
-import {
-  Button,
-  Card,
-  Heading,
-  Label,
-  Loading,
-  Notice,
-  Page,
-} from "../../components/ui";
-import { formatMoney } from "../../lib/money";
+import { Avatar, Button, Hero, Loading, Notice, Page, Row, Section, Text } from "../../components/ui";
+import { warn } from "../../lib/haptics";
+import { formatDay, formatMoney } from "../../lib/money";
 import { useSubmit } from "../../lib/use-submit";
+import { avatarSize } from "../../config/layout";
 import { pageSize } from "../../config/pagination";
+
+type Change = "void" | "restore" | "acknowledged" | "disputed";
+const eventNames: Record<string, string> = {
+  entryCreated: "Created",
+  entryVoided: "Voided",
+  entryRestored: "Restored",
+  paymentVerified: "Status Changed",
+};
 
 function EntryDetail({ entry }: { entry: Doc<"entries"> }) {
   const summary = useQuery(api.ledgers.summary, { ledgerId: entry.ledgerId });
@@ -33,137 +36,163 @@ function EntryDetail({ entry }: { entry: Doc<"entries"> }) {
   if (!summary || !user) return <Loading />;
   const label = (id: Id<"participants">) =>
     summary.participants.find((person) => person._id === id)?.displayName ??
-    "Participant";
+    "Someone";
   const author = (id: Id<"users">) =>
     summary.participants.find((person) => person.claimedUserId === id)
       ?.displayName ?? "Member";
   const money = (value: number) =>
     formatMoney(value, entry.currency, summary.ledger.currencyExponent);
-  const recipientId =
-    entry.payload.type === "payment" ? entry.payload.recipientId : null;
+  const active = entry.state === "active";
+  const payment = entry.payload.type === "payment" ? entry.payload : null;
   const receivedByMe =
-    summary.participants.find((person) => person._id === recipientId)
+    summary.participants.find((person) => person._id === payment?.recipientId)
       ?.claimedUserId === user.id;
-  function change(type: "void" | "restore" | "acknowledged" | "disputed") {
+  function change(type: Change) {
     const target = { entryId: entry._id, expectedRevision: entry.revision };
     if (type === "void" || type === "restore")
       void voiding.submit({ ...target, voided: type === "void" });
     else void verifying.submit({ ...target, verification: type });
   }
+  function confirmVoid() {
+    warn();
+    Alert.alert("Void this entry?", undefined, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Void", style: "destructive", onPress: () => change("void") },
+    ]);
+  }
   if (editing)
     return (
-      <>
-        <Stack.Screen options={{ title: "Correct entry" }} />
-        <EntryForm summary={summary} initial={entry} kind={entry.kind} />
-      </>
+      <EntryForm
+        summary={summary}
+        initial={entry}
+        kind={entry.kind}
+        userId={user.id}
+      />
     );
+  const people = (
+    rows: { participantId: Id<"participants">; amountMinor: number }[],
+  ) =>
+    rows.map((row) => (
+      <Row
+        key={row.participantId}
+        leading={
+          <Avatar
+            name={label(row.participantId)}
+            seed={row.participantId}
+            size={avatarSize.md}
+          />
+        }
+        title={label(row.participantId)}
+        value={money(row.amountMinor)}
+        tone="foreground"
+      />
+    ));
   return (
     <Page>
-      <Stack.Screen options={{ title: entry.description }} />
-      <Card>
-        <Heading>{money(entry.amountMinor)}</Heading>
-        <Label secondary>
-          {entry.occurredOn} · Revision {entry.revision}
-          {entry.state === "voided" ? " · Voided" : ""}
-        </Label>
-        <Label secondary>Entered by {author(entry.createdBy)}</Label>
-        {entry.note && <Label>{entry.note}</Label>}
-        {entry.payload.type === "expense" ? (
-          <>
-            <Heading>Paid</Heading>
-            {entry.payload.payers.map((row) => (
-              <Label key={row.participantId}>
-                {label(row.participantId)} · {money(row.amountMinor)}
-              </Label>
-            ))}
-            <Heading>Shares</Heading>
-            {entry.payload.beneficiaries.map((row) => (
-              <Label key={row.participantId}>
-                {label(row.participantId)} · {money(row.amountMinor)}
-              </Label>
-            ))}
-          </>
-        ) : (
-          <>
-            <Label>
-              {label(entry.payload.senderId)} →{" "}
-              {label(entry.payload.recipientId)}
-            </Label>
-            <Label secondary>
-              {entry.payload.verification === "acknowledged"
-                ? "Receipt acknowledged"
-                : entry.payload.verification === "disputed"
-                  ? "Disputed"
-                  : "Self-reported payment"}
-              . This is not bank confirmation.
-            </Label>
-          </>
-        )}
-      </Card>
-      <Card>
-        {entry.state === "active" && (
-          <Button
-            title="Correct entry"
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu
+          icon="ellipsis"
+          accessibilityLabel="Actions"
+          disabled={busy}
+        >
+          <Stack.Toolbar.MenuAction
+            icon="pencil"
+            hidden={!active}
             onPress={() => setEditing(true)}
-            disabled={busy}
+          >
+            Edit
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction
+            icon="checkmark.circle"
+            hidden={
+              !active ||
+              !payment ||
+              !receivedByMe ||
+              payment.verification === "acknowledged"
+            }
+            onPress={() => change("acknowledged")}
+          >
+            Confirm Receipt
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction
+            icon="exclamationmark.bubble"
+            hidden={!active || !payment || payment.verification === "disputed"}
+            onPress={() => change("disputed")}
+          >
+            Dispute
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction
+            icon="trash"
+            destructive
+            hidden={!active}
+            onPress={confirmVoid}
+          >
+            Void
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction
+            icon="arrow.uturn.backward"
+            hidden={active}
+            onPress={() => change("restore")}
+          >
+            Restore
+          </Stack.Toolbar.MenuAction>
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
+      <Hero
+        label={active ? entry.description : `${entry.description} · Voided`}
+        tone={active ? "foreground" : "muted"}
+        struck={!active}
+        value={money(entry.amountMinor)}
+      />
+      <Notice message={error} />
+      <Section>
+        <Row title="Date" value={formatDay(entry.occurredOn)} />
+        <Row title="Added by" value={author(entry.createdBy)} />
+        {payment && (
+          <Row
+            title="Status"
+            value={
+              payment.verification === "acknowledged"
+                ? "Confirmed"
+                : payment.verification === "disputed"
+                  ? "Disputed"
+                  : "Unconfirmed"
+            }
           />
         )}
-        <Button
-          title={
-            busy
-              ? "Saving…"
-              : entry.state === "active"
-                  ? "Void entry"
-                  : "Restore entry"
-          }
-          destructive={entry.state === "active"}
-          onPress={() => change(entry.state === "active" ? "void" : "restore")}
-          disabled={busy}
-        />
-        {entry.state === "active" && entry.payload.type === "payment" && (
-          <>
-            {receivedByMe && entry.payload.verification !== "acknowledged" && (
-              <Button
-                title="Acknowledge receipt"
-                onPress={() => change("acknowledged")}
-                disabled={busy}
-              />
-            )}
-            {entry.payload.verification !== "disputed" && (
-              <Button
-                title="Flag as disputed"
-                onPress={() => change("disputed")}
-                disabled={busy}
-              />
-            )}
-          </>
-        )}
-        <Notice message={error} />
-      </Card>
-      <Heading>History</Heading>
-      {history.results.map((event) => (
-        <Card key={event._id}>
-          <Label>
-            {event.kind === "entryCreated"
-              ? "Created"
-              : event.kind === "entryVoided"
-                ? "Voided"
-                : event.kind === "entryRestored"
-                  ? "Restored"
-                  : event.kind === "paymentVerified"
-                    ? "Payment status changed"
-                    : "Corrected"}
-          </Label>
-          <Label secondary>
-            {new Date(event._creationTime).toLocaleString()} · {author(event.userId)}
-          </Label>
-          <Label>
-            {money(event.snapshot.amountMinor)} · {event.snapshot.description}
-          </Label>
-        </Card>
-      ))}
+        {entry.note ? (
+          <Text selectable className="px-4 py-3.5 text-body text-foreground">
+            {entry.note}
+          </Text>
+        ) : null}
+      </Section>
+      {entry.payload.type === "expense" ? (
+        <>
+          <Section title="Paid by">{people(entry.payload.payers)}</Section>
+          <Section title="Split">{people(entry.payload.beneficiaries)}</Section>
+        </>
+      ) : (
+        <Section>
+          <Row title="From" value={label(entry.payload.senderId)} />
+          <Row title="To" value={label(entry.payload.recipientId)} />
+        </Section>
+      )}
+      <Section title="History">
+        {history.results.map((event) => (
+          <Row
+            key={event._id}
+            title={eventNames[event.kind] ?? "Edited"}
+            value={new Date(event._creationTime).toLocaleString(undefined, {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            })}
+          />
+        ))}
+      </Section>
       {history.status === "CanLoadMore" && (
-        <Button title="Earlier changes" onPress={() => history.loadMore(pageSize.history)} />
+        <Button title="Show More" onPress={() => history.loadMore(pageSize.history)} />
       )}
     </Page>
   );

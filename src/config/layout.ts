@@ -1,19 +1,20 @@
 /** Sizes in points that have no design token. */
-export const space = { sm: 8, md: 12, lg: 24 } as const;
+export const iconSize = { sm: 13, md: 17, lg: 28, xl: 52 } as const;
 
-export const busyOpacity = 0.5;
+export const avatarSize = { sm: 28, md: 32, lg: 44 } as const;
+/** Initial's font size as a share of the avatar. */
+export const avatarInitialRatio = 0.42;
 
-export const appleButton = { height: 56, cornerRadius: 28 } as const;
+export const amountFontSize = 64;
+export const multilineMinHeight = 88;
+export const pickerHeight = 32;
 
+/** The welcome mark. Proportions measured from assets/images/icon.png. */
 export const welcome = {
-  dotColumns: 10,
-  dotRows: 16,
-  /** Below this height, or above this text scale, the mark shrinks. */
-  compactHeight: 700,
-  compactFontScale: 1.3,
-  compactMark: 164,
-  maxMark: 224,
-  markWidthRatio: 0.57,
-  paddingTop: space.lg,
-  paddingBottom: space.md,
+  markSize: 132,
+  strokeRatio: 0.164,
+  lengthRatio: 1.3,
+  strikeTopRatio: 0.473,
+  strikeAngle: "-24.9deg",
+  paddingBottom: 16,
 } as const;

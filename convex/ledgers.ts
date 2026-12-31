@@ -1,7 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { currencyExponents } from "../src/config/currencies";
 import { maxCount, maxLength, minCount } from "../src/config/limits";
-import type { Doc } from "./_generated/dataModel";
 import { userMutation, userQuery } from "./functions";
 import { net, text, zeroTotals } from "./lib/money";
 import schema from "./schema";
@@ -51,23 +50,6 @@ export const create = userMutation({
       });
     }
     return ledgerId;
-  },
-});
-
-export const list = userQuery({
-  args: {},
-  returns: v.array(schema.doc("ledgers")),
-  handler: async (ctx) => {
-    const mine = await ctx.db
-      .query("participants")
-      .withIndex("by_claimedUserId", (q) => q.eq("claimedUserId", ctx.user._id))
-      .take(maxCount.groupsPerPerson);
-    const ledgers = await Promise.all(
-      mine.map((person) => ctx.db.get("ledgers", person.ledgerId)),
-    );
-    return ledgers.filter(
-      (ledger): ledger is Doc<"ledgers"> => ledger !== null,
-    );
   },
 });
 

@@ -39,7 +39,31 @@ export function formatMoney(
   }).format(amount / 10 ** exponent);
 }
 
-export function localDate(): string {
-  const date = new Date();
+/** A balance with an explicit sign: money owed to someone is positive. */
+export function formatBalance(
+  amount: number,
+  currency: string,
+  exponent: number,
+): string {
+  const sign = amount > 0 ? "+" : amount < 0 ? "−" : "";
+  return sign + formatMoney(Math.abs(amount), currency, exponent);
+}
+
+export function localDate(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** "Today", "Yesterday", or a short calendar date for a YYYY-MM-DD value. */
+export function formatDay(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  const now = new Date();
+  if (value === localDate(now)) return "Today";
+  now.setDate(now.getDate() - 1);
+  if (value === localDate(now)) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: year === new Date().getFullYear() ? undefined : "numeric",
+  });
 }
