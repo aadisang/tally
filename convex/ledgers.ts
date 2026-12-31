@@ -71,6 +71,33 @@ export const list = userQuery({
   },
 });
 
+/** Each of the person's groups, with their own balance in it. */
+export const overview = userQuery({
+  args: {},
+  returns: v.array(
+    v.object({ ledger: schema.doc("ledgers"), netMinor: v.number() }),
+  ),
+  handler: async (ctx) => {
+    const mine = await ctx.db
+      .query("participants")
+      .withIndex("by_claimedUserId", (q) => q.eq("claimedUserId", ctx.user._id))
+      .take(maxCount.groupsPerPerson);
+    const rows = await Promise.all(
+      mine.map(async (person) => {
+        const ledger = await ctx.db.get("ledgers", person.ledgerId);
+        const balance = await ctx.db
+          .query("balances")
+          .withIndex("by_ledgerId_and_participantId", (q) =>
+            q.eq("ledgerId", person.ledgerId).eq("participantId", person._id),
+          )
+          .unique();
+        return ledger && { ledger, netMinor: balance ? net(balance) : 0 };
+      }),
+    );
+    return rows.filter((row) => row !== null);
+  },
+});
+
 export const summary = userQuery({
   args: { ledgerId: v.id("ledgers") },
   returns: v.object({
