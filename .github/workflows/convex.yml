@@ -1,0 +1,23 @@
+name: Convex
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: convex-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # A push to main deploys production. A pull request deploys its own
+      # preview deployment, named after the branch.
+      - run: bunx convex deploy
+        env:
+          CONVEX_DEPLOY_KEY: ${{ github.event_name == 'push' && secrets.CONVEX_DEPLOY_KEY || secrets.CONVEX_PREVIEW_DEPLOY_KEY }}

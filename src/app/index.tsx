@@ -1,23 +1,54 @@
 import { useQuery } from "convex/react";
-import { Text, View } from "react-native";
+import { router } from "expo-router";
 import { api } from "../../convex/_generated/api";
+import { authClient } from "../lib/auth-client";
+import { Button, Card, Heading, Label, Loading, Page } from "../components/ui";
 
-export default function Index() {
-  const tasks = useQuery(api.tasks.get);
-
+export default function Home() {
+  const ledgers = useQuery(api.ledgers.list);
+  const user = useQuery(api.users.me);
+  if (!ledgers || !user) return <Loading />;
   return (
-    <View className="flex-1 items-center justify-center bg-white dark:bg-black">
-      {tasks === undefined ? (
-        <Text className="text-black dark:text-white">Loading tasks…</Text>
-      ) : tasks.length === 0 ? (
-        <Text className="text-black dark:text-white">No tasks yet.</Text>
+    <Page>
+      <Card>
+        <Label secondary>Welcome, {user.displayName}.</Label>
+        <Button
+          title="Create a group"
+          variant="filled"
+          onPress={() => router.push("/new-group")}
+        />
+      </Card>
+      {ledgers.length === 0 ? (
+        <Card>
+          <Heading>A place for shared expenses</Heading>
+          <Label secondary>
+            Create a group for a trip, a household, or a meal. Add the people,
+            then enter your first bill.
+          </Label>
+        </Card>
       ) : (
-        tasks.map((task) => (
-          <Text key={task._id} className="text-black dark:text-white">
-            {task.text}
-          </Text>
+        ledgers.map((ledger) => (
+          <Card key={ledger._id}>
+            <Heading>{ledger.title}</Heading>
+            <Label secondary>{ledger.currency}</Label>
+            <Button
+              title="Open group"
+              onPress={() =>
+                router.push({
+                  pathname: "/ledger/[id]",
+                  params: { id: ledger._id },
+                })
+              }
+            />
+          </Card>
         ))
       )}
-    </View>
+      <Button
+        title="Sign out"
+        onPress={() => {
+          void authClient.signOut();
+        }}
+      />
+    </Page>
   );
 }
